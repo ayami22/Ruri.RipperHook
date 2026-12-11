@@ -44,6 +44,10 @@ internal static class Program
     {
         AssetRipper.Import.Logging.Logger.Add(new StderrLogger { MinLevel = opts.LogLevel });
         Bootstrap.LoadDeclaredModules();
+        if (opts.ModRootPath is { Length: > 0 } authored)
+        {
+            opts = opts with { SourceOptions = [.. opts.SourceOptions, "azurenihil.roots=" + string.Join('|', opts.AuthoredRootPaths.Select(static root => ModRootSync.AuthoredReferences(root, false)).Prepend(ModRootSync.AuthoredReferences(authored, true)).Where(static references => references.Length > 0))] };
+        }
         if (opts.ListHooks)
         {
             ApplyHooks(opts);
@@ -77,6 +81,15 @@ internal static class Program
                 return 1;
             }
             return CabMap.Build(opts.LoadPaths[0], buildOut);
+        }
+
+        bool cabSelects = opts.CabMapPath is { Length: > 0 }
+            && (opts.Names.Length > 0 || opts.LoadTypes.Length > 0 || opts.ExportSceneMap is not null);
+        bool vfsSelects = opts.DumpVfsPath is { Length: > 0 } && (opts.Names.Length > 0 || opts.VfsTypes.Length > 0);
+        if (!cabSelects && !vfsSelects && !opts.Hooks.Contains("AssemblyOnlyExporter", StringComparer.Ordinal))
+        {
+            Console.Error.WriteLine("[Ruri.CLI] a whole-install export is refused: assets export only through --cab-map with --names, --load-types or --export-scene (their CAB dependencies follow); assemblies through --hook AssemblyOnlyExporter.");
+            return 1;
         }
 
         bool mapSelects = opts.CabMapPath is { Length: > 0 }
@@ -139,6 +152,11 @@ internal static class Program
         Dictionary<string, string> sourceOptions = ParseSourceOptions(opts.SourceOptions);
         BlenderBridge.Data.Session.SetOptions(sourceOptions);
         Bootstrap.ApplyHooks(config);
+        string[] failed = opts.Hooks.Except(Ruri.Hook.RuriHook.AppliedHookIds, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (failed.Length > 0)
+        {
+            throw new InvalidOperationException($"[Ruri.CLI] refused: hook(s) {string.Join(", ", failed)} did not enable.");
+        }
         BlenderBridge.Data.Session.Open(gameRoot, config.EnabledHooks);
     }
 

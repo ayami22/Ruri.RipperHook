@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
+using System.Text.RegularExpressions;
+
 namespace Ruri.RipperHook.CLI;
 
 /// <summary>
@@ -19,31 +21,41 @@ internal static class ModRootSync
     private const string MetaSuffix = ".meta";
     private const string AsideFolder = "RipperHookModRoot";
 
-    /// <summary>The folder of the mod each class folder of the export belongs to. A class folder this table does not name refuses the sync, so a new class has to be placed on purpose.</summary>
-    private static readonly Dictionary<string, string> Classes = new(StringComparer.Ordinal)
-    {
-        ["Mesh"] = ArtsFolder,
-        ["Texture2D"] = ArtsFolder,
-        ["AudioClip"] = ArtsFolder,
-        ["AnimationClip"] = DataFolder,
-        ["AnimatorController"] = DataFolder,
-        ["AudioMixerController"] = DataFolder,
-        ["Avatar"] = DataFolder,
-        ["GameObject"] = DataFolder,
-        ["GraphicsSettings"] = DataFolder,
-        ["LibertyProject"] = DataFolder,
-        ["Material"] = DataFolder,
-        ["MonoBehaviour"] = DataFolder,
-        ["Resources"] = DataFolder,
-        ["Skeleton"] = DataFolder,
-        ["Sprite"] = DataFolder,
-    };
+    /// <summary>Class folders of the export that hold art whatever their files are named; every other top folder (a data class, or the first segment of a container path the assets are addressed by) goes to the data folder unless the file itself is art.</summary>
+    private static readonly HashSet<string> ArtClasses = new(StringComparer.Ordinal) { "Mesh", "Texture2D", "AudioClip" };
 
-    /// <summary>A file of a data class folder with one of these extensions is art all the same (a texture, a mesh or a sound the project kept in that folder) and goes to the art folder of its class.</summary>
-    private static readonly HashSet<string> ArtExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ktx2", ".png", ".mesh", ".ogg" };
+    /// <summary>A file outside the art class folders with one of these extensions is art all the same (a texture, a mesh or a sound the project kept in that folder) and goes to the art folder of its class.</summary>
+    private static readonly HashSet<string> ArtExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ktx2", ".png", ".tga", ".mesh", ".ogg" };
 
     /// <summary>Paths of the mod, relative to its root, inside the exporter's folders that are not export products (the mod's content library) and so are never deleted.</summary>
     private static readonly string[] Preserved = ["Assets/Data/Gameplay/Resources/ModContent/"];
+
+    private static readonly Regex GuidToken = new("(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", RegexOptions.CultureInvariant);
+
+    /// <summary>The guids each authored file of the mod names, joined by ';' within a file and by '|' between files, so the export reaches them and pairs what one file names together.</summary>
+    public static string AuthoredReferences(string modRoot, bool written)
+    {
+        string root = Path.GetFullPath(modRoot);
+        string assets = Path.Combine(root, "Assets");
+        List<string> files = [];
+        foreach (string file in Directory.Exists(assets) ? Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories) : [])
+        {
+            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            if (written && Owned(relative))
+            {
+                continue;
+            }
+            string[] guids = [.. GuidToken.Matches(File.ReadAllText(file)).Select(match => match.Value).Distinct(StringComparer.Ordinal)];
+            if (guids.Length > 0)
+            {
+                files.Add(string.Join(';', guids));
+            }
+        }
+        return string.Join('|', files);
+    }
+
+    private static bool Owned(string relative) => (relative.StartsWith(ArtsFolder + "/", StringComparison.OrdinalIgnoreCase) || relative.StartsWith(DataFolder + "/", StringComparison.OrdinalIgnoreCase))
+        && !Preserved.Any(prefix => relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The staging folder of one export: next to nothing else, on the volume of the mod root.</summary>
     public static string StagingFor(string modRoot)
@@ -73,35 +85,20 @@ internal static class ModRootSync
             throw new InvalidDataException($"The export holds no Assets folder: {assets}");
         }
         string root = Path.GetFullPath(modRoot);
-        List<string> unmapped = Directory.GetDirectories(assets).Select(Path.GetFileName).Where(name => !Classes.ContainsKey(name!)).ToList()!;
-        if (unmapped.Count > 0)
-        {
-            throw new InvalidDataException($"The export has class folders no mod folder is named for: {string.Join(", ", unmapped)}. Add them to ModRootSync.Classes.");
-        }
-
         Dictionary<string, string> plan = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> owned = new(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, string folder) in Classes)
-        {
-            owned.Add(Relative(folder, name));
-            if (folder == DataFolder)
-            {
-                owned.Add(Relative(ArtsFolder, name));
-            }
-        }
         foreach (string classFolder in Directory.GetDirectories(assets))
         {
             string name = Path.GetFileName(classFolder);
             foreach (string file in Directory.EnumerateFiles(classFolder, "*", SearchOption.AllDirectories))
             {
                 string inside = Path.GetRelativePath(classFolder, file).Replace('\\', '/');
-                string folder = Classes[name] == ArtsFolder || IsArt(inside) ? ArtsFolder : DataFolder;
+                string folder = ArtClasses.Contains(name) || IsArt(inside) ? ArtsFolder : DataFolder;
                 plan[Relative(folder, name) + "/" + inside] = file;
             }
         }
 
         int deleted = 0;
-        foreach (string target in owned)
+        foreach (string target in (string[])[ArtsFolder, DataFolder])
         {
             string directory = Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar));
             if (!Directory.Exists(directory))
@@ -110,8 +107,7 @@ internal static class ModRootSync
             }
             foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToList())
             {
-                string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-                if (!plan.ContainsKey(relative) && !Preserved.Any(prefix => relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                if (Owned(Path.GetRelativePath(root, file).Replace('\\', '/')))
                 {
                     File.Delete(file);
                     deleted++;
@@ -120,19 +116,11 @@ internal static class ModRootSync
             RemoveEmpty(directory);
         }
 
-        int written = 0;
-        int same = 0;
         foreach ((string relative, string source) in plan)
         {
             string destination = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(destination) && SameContent(source, destination))
-            {
-                same++;
-                continue;
-            }
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Move(source, destination, true);
-            written++;
         }
         string aside = Path.Combine(Path.GetTempPath(), AsideFolder);
         Directory.CreateDirectory(aside);
@@ -140,7 +128,7 @@ internal static class ModRootSync
         {
             File.Move(file, Path.Combine(aside, Path.GetFileName(file)), true);
         }
-        return $"[ModRoot] {root}: {written} files written, {same} unchanged, {deleted} deleted; files of the export outside Assets (reports) are in {aside}";
+        return $"[ModRoot] {root}: {deleted} files cleared, {plan.Count} written; files of the export outside Assets (reports) are in {aside}";
     }
 
     private static string Relative(string folder, string name) => folder + "/" + name;
@@ -149,33 +137,6 @@ internal static class ModRootSync
     {
         string name = inside.EndsWith(MetaSuffix, StringComparison.Ordinal) ? inside[..^MetaSuffix.Length] : inside;
         return ArtExtensions.Contains(Path.GetExtension(name));
-    }
-
-    private static bool SameContent(string left, string right)
-    {
-        FileInfo first = new(left);
-        FileInfo second = new(right);
-        if (first.Length != second.Length)
-        {
-            return false;
-        }
-        using FileStream a = first.OpenRead();
-        using FileStream b = second.OpenRead();
-        byte[] x = new byte[1 << 20];
-        byte[] y = new byte[1 << 20];
-        while (true)
-        {
-            int read = a.Read(x, 0, x.Length);
-            if (read == 0)
-            {
-                return true;
-            }
-            b.ReadExactly(y, 0, read);
-            if (!x.AsSpan(0, read).SequenceEqual(y.AsSpan(0, read)))
-            {
-                return false;
-            }
-        }
     }
 
     private static void RemoveEmpty(string directory)
