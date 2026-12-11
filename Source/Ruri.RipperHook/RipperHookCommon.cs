@@ -68,11 +68,13 @@ public abstract class RipperHookCommon : RuriHook
             return;
         }
 
-        HookClasses(classIds, targetVersion);
+        HookClasses(classIds, targetVersion, CustomReadReleaseCallbacks);
         HookUtils.TypeTreeFallbackHook.TypeTreeFallbackHook.KeepRaw(type.GetCustomAttributes<TypeTreeRawAttribute>().Select(a => a.ClassID));
     }
 
     protected virtual TypeTreeVersion GetTargetVersion(RipperHookAttribute attr) => default;
+
+    protected virtual Dictionary<ClassIDType, ReadReleaseDelegate>? CustomReadReleaseCallbacks => null;
 
     protected UnityVersion GetEngineVersion()
     {

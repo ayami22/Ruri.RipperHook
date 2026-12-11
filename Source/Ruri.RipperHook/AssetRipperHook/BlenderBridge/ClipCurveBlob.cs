@@ -7,6 +7,7 @@ using AssetRipper.SourceGenerated.Classes.ClassID_74;
 using AssetRipper.SourceGenerated.Subclasses.FloatCurve;
 using AssetRipper.SourceGenerated.Subclasses.QuaternionCurve;
 using AssetRipper.SourceGenerated.Subclasses.Vector3Curve;
+using AssetRipper.SourceGenerated.Extensions;
 using Ruri.RipperHook.Animation;
 using Ruri.RipperHook.BlenderBridge.Conversion;
 using Ruri.RipperHook.BlenderBridge.Statements;
@@ -26,6 +27,71 @@ internal sealed record ClipEvent(float time, string functionName, string stringP
 
 public static class ClipCurveBlob
 {
+    /// <summary>Add sampled, engine-neutral curves to the ordinary Unity animation representation.</summary>
+    internal static void AddSampledCurves(IAnimationClip clip, float sampleRate,
+        IReadOnlyList<ClipBuilder.ReducedChannel> channels)
+    {
+        foreach (ClipBuilder.ReducedChannel channel in channels)
+        {
+            float[][] values = channel.Values;
+            float[][] incoming = channel.InSlopes;
+            float[][] outgoing = channel.OutSlopes;
+            int count = channel.Frames.Length;
+            if (channel.Kind is ClipBuilder.PositionKind or ClipBuilder.ScaleKind)
+            {
+                IVector3Curve curve = (channel.Kind == ClipBuilder.PositionKind ? clip.PositionCurves_C74 : clip.ScaleCurves_C74).AddNew();
+                curve.SetValues(channel.Path);
+                for (int keyIndex = 0; keyIndex < count; keyIndex++)
+                {
+                    var key = curve.Curve.Curve.AddNew();
+                    key.Time = channel.Frames[keyIndex] / sampleRate;
+                    key.Value.SetValues(values[0][keyIndex], values[1][keyIndex], values[2][keyIndex]);
+                    key.InSlope.SetValues(incoming[0][keyIndex], incoming[1][keyIndex], incoming[2][keyIndex]);
+                    key.OutSlope.SetValues(outgoing[0][keyIndex], outgoing[1][keyIndex], outgoing[2][keyIndex]);
+                    key.TangentMode = 0;
+                    key.WeightedMode = 0;
+                    key.InWeight?.SetValues(DefaultWeight, DefaultWeight, DefaultWeight);
+                    key.OutWeight?.SetValues(DefaultWeight, DefaultWeight, DefaultWeight);
+                }
+            }
+            else if (channel.Kind == ClipBuilder.RotationKind)
+            {
+                IQuaternionCurve curve = clip.RotationCurves_C74.AddNew();
+                curve.SetValues(channel.Path);
+                for (int keyIndex = 0; keyIndex < count; keyIndex++)
+                {
+                    var key = curve.Curve.Curve.AddNew();
+                    key.Time = channel.Frames[keyIndex] / sampleRate;
+                    key.Value.SetValues(values[0][keyIndex], values[1][keyIndex], values[2][keyIndex], values[3][keyIndex]);
+                    key.InSlope.SetValues(incoming[0][keyIndex], incoming[1][keyIndex], incoming[2][keyIndex], incoming[3][keyIndex]);
+                    key.OutSlope.SetValues(outgoing[0][keyIndex], outgoing[1][keyIndex], outgoing[2][keyIndex], outgoing[3][keyIndex]);
+                    key.TangentMode = 0;
+                    key.WeightedMode = 0;
+                    key.InWeight?.SetValues(DefaultWeight, DefaultWeight, DefaultWeight, DefaultWeight);
+                    key.OutWeight?.SetValues(DefaultWeight, DefaultWeight, DefaultWeight, DefaultWeight);
+                }
+            }
+            else if (channel.Kind == ClipBuilder.FloatKind)
+            {
+                IFloatCurve curve = clip.FloatCurves_C74.AddNew();
+                curve.Path = channel.Path;
+                curve.Attribute = channel.Attribute;
+                curve.ClassID = channel.ClassId;
+                curve.Script.SetAsset(clip.Collection, null);
+                for (int keyIndex = 0; keyIndex < count; keyIndex++)
+                {
+                    var key = curve.Curve.Curve.AddNew();
+                    key.SetValues(clip.Collection.Version, channel.Frames[keyIndex] / sampleRate, values[0][keyIndex],
+                        incoming[0][keyIndex], outgoing[0][keyIndex], DefaultWeight);
+                }
+            }
+            else
+            {
+                throw new NotSupportedException($"Unsupported sampled curve kind '{channel.Kind}'.");
+            }
+        }
+    }
+
     /// <summary>One curve of the index. <c>preWrap</c> and <c>postWrap</c> are the curve's serialized pre- and post-infinity, the
     /// two integers the source stores on the curve (<c>m_PreInfinity</c>, <c>m_PostInfinity</c>), as they are: not converted to
     /// another enumeration, so the reader reads them in the source engine's own value domain. <c>weighted</c> says the curve's

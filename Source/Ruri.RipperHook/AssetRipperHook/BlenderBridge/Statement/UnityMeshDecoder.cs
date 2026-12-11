@@ -16,8 +16,8 @@ namespace Ruri.RipperHook.BlenderBridge.Statements;
 /// older order, told apart by the channel COUNT the file declares. A packed normal (one
 /// component where three are needed) is the title's own packing first: a title whose vertex shaders
 /// unpack one word per vertex into a normal and a tangent says so through
-/// <see cref="UnpackTitleNormals"/>. Without one it is offered in every known bit layout and the layout
-/// that agrees with the geometry is kept; nothing else is guessed at.
+/// <see cref="UnpackTitleNormalsWithLayout"/> or <see cref="UnpackTitleNormals"/>. Otherwise the known
+/// bit layouts are compared against the geometry.
 /// </summary>
 public static class UnityMeshDecoder
 {
@@ -77,6 +77,10 @@ public static class UnityMeshDecoder
     /// the tangent channel as stored (null when the mesh has none). Null when no title packing is known --
     /// a title's hook retargets this with the unpack its shaders run.</summary>
     public static (float[] Normals, float[]? Tangents)? UnpackTitleNormals(uint[] words, float[]? channelTangents) => null;
+
+    /// <summary>The raw channel dimension retains the high-bit flags that identify the packed layout.</summary>
+    public static (float[] Normals, float[]? Tangents)? UnpackTitleNormalsWithLayout(
+        uint[] words, float[]? channelTangents, int channelDimension) => null;
 
     public static DecodedMesh Decode(IMesh mesh)
     {
@@ -410,7 +414,8 @@ public static class UnityMeshDecoder
                 {
                     words[index] = integerFormat ? unchecked((uint)integers![index]) : BitConverter.SingleToUInt32Bits(read[index]);
                 }
-                if (UnpackTitleNormals(words, tangents) is { } title)
+                if ((UnpackTitleNormalsWithLayout(words, tangents, normalChannel.Value.Dimension)
+                    ?? UnpackTitleNormals(words, tangents)) is { } title)
                 {
                     decoded.Normals = title.Normals;
                     tangents = title.Tangents;

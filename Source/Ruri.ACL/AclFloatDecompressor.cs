@@ -9,6 +9,8 @@ namespace Ruri.ACL
         public bool IsValid { get; }
         public uint NumTracks { get; }
         public float Duration { get; }
+        public uint NumSamples => _tracks?.NumSamples ?? 0;
+        public float SampleRate => _tracks?.SampleRate ?? 0f;
 
         public AclFloatDecompressor(byte[] compressedData)
         {

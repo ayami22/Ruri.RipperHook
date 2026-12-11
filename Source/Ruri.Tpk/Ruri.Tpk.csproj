@@ -9,6 +9,12 @@
 		<InternalsAssemblyNames>AssetRipper.AssemblyDumper</InternalsAssemblyNames>
 		<NoWarn>CS0436</NoWarn>
 	</PropertyGroup>
+	<PropertyGroup Condition="'$(PureRelease)' == 'true'">
+		<DefineConstants>$(DefineConstants);RURI_PURE_RELEASE</DefineConstants>
+	</PropertyGroup>
+	<ItemGroup Condition="'$(PureRelease)' == 'true'">
+		<Compile Remove="Unreal\**\*.cs" />
+	</ItemGroup>
 
 	<!-- The manifest shape and the ordinal encoding are one contract shared by the packer and the
 	     runtime that reads it back; linking the source keeps a single definition rather than a copy
@@ -29,13 +35,13 @@
 		<!-- The Unreal lane restates a .usmap as this custom engine's type trees with the very
 		     builder the runtime registers the mounted schema through, so the packed file and the
 		     live lineage can never disagree. -->
-		<Compile Include="..\Ruri.FModelHook\FModelHook\BlenderBridge\TypeTree\UsmapTypeTreeBuilder.cs" Link="Unreal\UsmapTypeTreeBuilder.cs" />
+		<Compile Include="..\Ruri.FModelHook\FModelHook\BlenderBridge\TypeTree\UsmapTypeTreeBuilder.cs" Link="Unreal\UsmapTypeTreeBuilder.cs" Condition="'$(PureRelease)' != 'true'" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="AssetRipper.Tpk" Version="2.0.0" />
 		<PackageReference Include="AssetRipper.Tpk.TypeTrees.Json" Version="2.0.0" />
-		<ProjectReference Include="..\..\FModel\CUE4Parse\CUE4Parse\CUE4Parse.csproj" />
+		<ProjectReference Include="..\..\FModel\CUE4Parse\CUE4Parse\CUE4Parse.csproj" Condition="'$(PureRelease)' != 'true'" />
 		<ProjectReference Include="..\..\AssetRipper\Source\AssetRipper.SourceGenerated.Extensions\AssetRipper.SourceGenerated.Extensions.csproj" />
 		<!-- Build AR.AssemblyDumper but reference its output via Reference (below) so the
 		     IgnoresAccessChecksToGenerator publicizer kicks in for internals access: the tpk packer

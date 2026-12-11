@@ -14,6 +14,7 @@ internal static class Program
         var sw = Stopwatch.StartNew();
         try
         {
+#if !RURI_PURE_RELEASE
             if (args.Length > 0 && args[0] is Unreal.UnrealTpkLane.Switch)
             {
                 return Unreal.UnrealTpkLane.Run(args[1..]);
@@ -22,6 +23,7 @@ internal static class Program
             {
                 return Unreal.UnrealReflectionLane.Run(args[1..]);
             }
+#endif
 
             bool drift = args.Length > 0 && args[0] is "--drift";
             if (drift)
@@ -31,7 +33,7 @@ internal static class Program
 
             if (args.Length > 2)
             {
-                throw new ArgumentException($"Usage: Ruri.Tpk [--drift] [<TypeTree dump root>] [<output path>] | Ruri.Tpk {Unreal.UnrealTpkLane.Switch} <mappings.usmap> [<output.tpk>] [<unity layout version>] | Ruri.Tpk {Unreal.UnrealReflectionLane.Switch} <game executable> [<output.usmap>]");
+                throw new ArgumentException("Usage: Ruri.Tpk [--drift] [<TypeTree dump root>] [<output path>]");
             }
 
             string dumpRoot = ResolveDumpRoot(args.Length > 0 ? args[0] : DefaultDumpRoot);

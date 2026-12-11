@@ -58,6 +58,13 @@ public sealed class TypeTreeValue
         _ => throw Mismatch(nameof(UInt32)),
     };
 
+    public ushort AsUInt16() => scalar switch
+    {
+        ushort value => value,
+        byte value => value,
+        _ => throw Mismatch(nameof(UInt16)),
+    };
+
     public float AsSingle() => scalar switch
     {
         float value => value,

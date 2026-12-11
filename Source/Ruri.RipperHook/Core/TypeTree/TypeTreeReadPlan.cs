@@ -42,9 +42,9 @@ public sealed class TypeTreeReadPlan
             static key => Build(key.ClassID, key.Target, key.Version));
     }
 
-    internal static TypeTreeReadPlan Create(ClassIDType classID, Type targetType, TypeTreeNode rootNode)
+    internal static TypeTreeReadPlan Create(ClassIDType classID, Type targetType, TypeTreeNode rootNode, bool strict = true)
     {
-        TypeTreeStructStep root = new(BuildFields(rootNode, targetType, classID, "", strict: true), align: false);
+        TypeTreeStructStep root = new(BuildFields(rootNode, targetType, classID, "", strict), align: false);
         return new TypeTreeReadPlan(classID, default, rootNode, root, TypeTreeOverrides.FindPostReaders(classID));
     }
 

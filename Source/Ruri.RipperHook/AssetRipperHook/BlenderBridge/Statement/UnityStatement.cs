@@ -2106,6 +2106,23 @@ public sealed class UnityStatement
                     StatementMesh row = new() { Key = KeyOf(mesh), Name = decoded.Name, Geometry = decoded };
                     _statement.Add(row);
                     Morphs(row);
+                    // Preview a loose mesh in its own local space. Renderer bindings belong to prefab selections.
+                    int nodeIndex = _statement.Nodes.Count;
+                    _statement.Nodes.Add(new StatementNode
+                    {
+                        Index = nodeIndex,
+                        Parent = -1,
+                        Name = decoded.Name,
+                        Path = decoded.Name,
+                        Kind = "mesh",
+                        Active = true,
+                        Mesh = row.Key,
+                        Position = System.Numerics.Vector3.Zero,
+                        Rotation = System.Numerics.Quaternion.Identity,
+                        Scale = System.Numerics.Vector3.One,
+                        Shadows = null,
+                    });
+                    _statement.Roots.Add(new StatementRoot(_plan.Seed, nodeIndex, decoded.Name, "loose"));
                     break;
                 }
                 case IMaterial material:
@@ -2116,7 +2133,10 @@ public sealed class UnityStatement
                     break;
             }
         }
-        _statement.Roots.Add(new StatementRoot(_plan.Seed, -1, _plan.Label, "loose"));
+        if (_statement.Roots.Count == 0)
+        {
+            _statement.Roots.Add(new StatementRoot(_plan.Seed, -1, _plan.Label, "loose"));
+        }
     }
 
     /// <summary>The path a node is told apart by in a scene: its object names from the root down, the root's own included,
