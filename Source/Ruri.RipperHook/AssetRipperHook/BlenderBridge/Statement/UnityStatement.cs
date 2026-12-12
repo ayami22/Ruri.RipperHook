@@ -1,4 +1,5 @@
 using AssetRipper.Assets;
+using System.Numerics;
 using AssetRipper.Assets.Collections;
 using AssetRipper.Export.Configuration;
 using AssetRipper.Export.UnityProjects;
@@ -176,6 +177,10 @@ public sealed class UnityStatement
         {
             _statement.Note(_plan.Seed, "named by the plan but resolved to nothing", 1, missing);
         }
+        foreach (PlanNote note in _plan.Notes)
+        {
+            _statement.Note(_plan.Seed, note.What, note.Count, note.Detail);
+        }
         Clips();
         AudioClips();
         RenderTextures();
@@ -200,6 +205,11 @@ public sealed class UnityStatement
     /// A part's own avatar, filed beside its meshes, extends the rig by what it alone adds.</summary>
     private void FlattenParts()
     {
+        if (_plan.BoundParts is { } bind)
+        {
+            FlattenBoundParts(bind(_gameData));
+            return;
+        }
         PartsSkeleton template = _plan.Skeleton
             ?? throw new InvalidOperationException($"recipe '{_plan.Label}' names no skeleton to bind its meshes to.");
         HashSet<string> templateClosure = new(CabMap.ResolveClosureCabNames(_map, [template.Cab]), StringComparer.OrdinalIgnoreCase);
@@ -371,6 +381,43 @@ public sealed class UnityStatement
         _statement.Skeletons.Add(skeleton);
     }
 
+    private void FlattenBoundParts(BoundParts parts)
+    {
+        string skeleton = parts.Skeleton.Key;
+        int root = _statement.Nodes.Count;
+        _statement.Roots.Add(new(_plan.Seed, root, _plan.Label, "parts") { Scale = parts.Scale });
+        _statement.Nodes.Add(new StatementNode
+        {
+            Index = root, Parent = -1, Name = _plan.Label, Path = UnityNode.AnimatorRootPath, Kind = "empty",
+            Active = true, Skeleton = skeleton, Position = Vector3.Zero, Rotation = Quaternion.Identity,
+            Scale = Vector3.One, Shadows = null,
+        });
+        _statement.Skeletons.Add(parts.Skeleton);
+        foreach (BoundPart part in parts.Renderers)
+        {
+            DecodedMesh decoded = UnityMeshDecoder.Decode(part.Mesh);
+            if (!decoded.HasGeometry || decoded.BindPoseCount != part.BonePaths.Count
+                || decoded.SubMeshes.Count != part.Materials.Count || part.BonePaths.Count != part.BoneWorlds.Count
+                || !UnitySkinning.BakeBindPose(decoded, part.BoneWorlds))
+                throw new InvalidDataException($"Incomplete mesh, skin or material declaration for '{decoded.Name}'.");
+
+            string key = $"{KeyOf(part.Mesh)}@{skeleton}";
+            StatementMesh mesh = new()
+            {
+                Key = key, Name = decoded.Name, Geometry = decoded, BonePaths = part.BonePaths,
+                Skeleton = skeleton, Baked = true, Lod = part.Lod,
+            };
+            _statement.Add(mesh);
+            Morphs(mesh);
+            _statement.Nodes.Add(new StatementNode
+            {
+                Index = _statement.Nodes.Count, Parent = root, Name = decoded.Name, Path = decoded.Name, Kind = "skinned",
+                Active = true, Mesh = key, Skeleton = skeleton, Materials = part.Materials.Select(Material).ToArray(),
+                Position = Vector3.Zero, Rotation = Quaternion.Identity, Scale = Vector3.One, Shadows = part.Shadows,
+            });
+        }
+    }
+
     private const string BuiltinMeshMarker = "renderpipelineresources/mesh/";
 
     /// <summary>A window of a scene: every placement the title reduced it to, each drawing an
@@ -476,10 +523,6 @@ public sealed class UnityStatement
                     Parameters = light.Parameters,
                 },
             });
-        }
-        foreach (PlanNote note in _plan.Notes)
-        {
-            _statement.Note(_plan.Seed, note.What, note.Count, note.Detail);
         }
         int placed = 0;
         int builtins = 0;

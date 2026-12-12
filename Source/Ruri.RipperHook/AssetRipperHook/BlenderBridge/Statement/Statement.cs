@@ -94,6 +94,7 @@ public sealed class Statement
 public sealed record StatementRoot(string Seed, int Node, string Label, string Kind)
 {
     public Vector3 Forward { get; init; } = Basis.UnityForward;
+    public Vector3 Scale { get; init; } = Vector3.One;
 }
 
 public sealed class StatementNode

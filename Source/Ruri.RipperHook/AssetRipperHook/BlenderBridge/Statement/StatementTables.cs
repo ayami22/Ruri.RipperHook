@@ -23,7 +23,7 @@ public static class StatementTables
         foreach (StatementRoot root in statement.Roots)
         {
             (Vector3 position, Quaternion rotation, Vector3 scale) =
-                basis.ConvertRootTrs(Vector3.Zero, Quaternion.Identity, Vector3.One, root.Forward);
+                basis.ConvertRootTrs(Vector3.Zero, Quaternion.Identity, root.Scale, root.Forward);
             table.Row(root.Seed, root.Node, root.Label, root.Kind,
                 position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z, rotation.W,
                 scale.X, scale.Y, scale.Z);

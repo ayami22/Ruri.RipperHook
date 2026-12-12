@@ -84,6 +84,12 @@ public sealed record PartMesh(string Name, string ContainerPath);
 /// template and the leaf names its template lists beside it.</summary>
 public sealed record PartsSkeleton(string Cab, string AvatarNameStem);
 
+/// <summary>Resolved renderers and their skin slots in the selected rig's rest space.</summary>
+public sealed record BoundPart(IMesh Mesh, IReadOnlyList<IMaterial> Materials, IReadOnlyList<string> BonePaths,
+    IReadOnlyList<double[]?> BoneWorlds, ShadowCastingMode Shadows, int Lod);
+
+public sealed record BoundParts(StatementSkeleton Skeleton, Vector3 Scale, IReadOnlyList<BoundPart> Renderers);
+
 /// <summary>One placement of a scene window: what it draws, where, and with which materials --
 /// and what the path IS under the title's own addressable convention: a prefab (placed as its
 /// pieces under one anchor) or a loose mesh, and the name it is shown under. A loose mesh states
@@ -173,6 +179,8 @@ public sealed class StatementPlan
 
     public PartsSkeleton? Skeleton { get; init; }
 
+    public Func<GameData, BoundParts>? BoundParts { get; init; }
+
     public IReadOnlyList<AssemblyPart> Parts { get; init; } = [];
 
     public IReadOnlyList<string> WindowPaths { get; init; } = [];
@@ -209,7 +217,8 @@ public sealed class StatementPlan
     public Func<GameData, IReadOnlyDictionary<IUnityObjectBase, string>>? Clips { get; init; }
 
     public string Signature => string.Join('|', Seed, Kind, string.Join(';', Cabs), SeededOnly ? 1 : 0,
-        string.Join(';', NamedRoots), string.Join(',', Assets), Meshes.Count, Parts.Count, Placements.Count, PipelineDraws.Count, Fills is null ? 0 : 1,
+        string.Join(';', NamedRoots), string.Join(',', Assets), Meshes.Count, Parts.Count, Placements.Count, PipelineDraws.Count,
+        Fills is null ? 0 : 1, BoundParts is null ? 0 : 1,
         UnityAdapter?.Signature ?? string.Empty);
 }
 
